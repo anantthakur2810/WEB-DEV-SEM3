@@ -1,7 +1,6 @@
 require('dotenv').config();
 
 const http = require('http');
-const path = require('path');
 const express = require('express');
 const { Server } = require('socket.io');
 const jwt = require('jsonwebtoken');
@@ -20,9 +19,11 @@ const PORT = process.env.PORT || 5000;
 
 // Middleware
 app.use(express.json());
-app.use(express.static(path.join(__dirname, 'public')));
 
 // API Routes
+app.get('/', (req, res) => {
+  res.status(200).json({ message: 'Secure Connect and Communication Platform API' });
+});
 app.use('/api/auth', authRoutes);
 app.use('/api/notes', noteRoutes);
 app.use('/api/admin', adminRoutes);

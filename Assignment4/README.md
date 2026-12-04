@@ -28,7 +28,7 @@ A Node.js & Express backend featuring JWT authentication, bcrypt password hashin
    ```bash
    node server.js
    ```
-   The server runs on `http://localhost:5000` (includes a simple test UI at `/` as well).
+   The server runs on `http://localhost:5000`.
 
 ## API Endpoints
 

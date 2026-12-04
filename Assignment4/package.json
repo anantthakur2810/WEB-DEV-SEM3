@@ -4,8 +4,7 @@
   "description": "Lab 4 - Secure Connect and Communication Platform (Web Dev III)",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
-    "test": "node test/runTests.js"
+    "start": "node server.js"
   },
   "dependencies": {
     "bcrypt": "^5.1.1",
