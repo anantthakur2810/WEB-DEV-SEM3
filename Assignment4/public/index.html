@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Secure Connect & Communication Platform</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 960px;
+      margin: 24px auto;
+      padding: 0 16px;
+      background: #f5f7fa;
+      color: #222;
+    }
+    h1 { margin-bottom: 4px; }
+    .subtitle { color: #555; margin-bottom: 20px; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: #fff;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      padding: 16px;
+    }
+    .card h2 {
+      margin-top: 0;
+      font-size: 1.1rem;
+      border-bottom: 1px solid #eee;
+      padding-bottom: 8px;
+    }
+    label { display: block; font-size: 0.85rem; margin-top: 8px; color: #444; }
+    input, textarea, select {
+      width: 100%;
+      padding: 8px;
+      margin-top: 4px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      font: inherit;
+    }
+    button {
+      margin-top: 10px;
+      padding: 8px 14px;
+      border: none;
+      border-radius: 4px;
+      background: #2563eb;
+      color: #fff;
+      cursor: pointer;
+      font: inherit;
+    }
+    button.secondary { background: #64748b; }
+    button.danger { background: #dc2626; }
+    button:hover { opacity: 0.92; }
+    .status {
+      margin-top: 10px;
+      font-size: 0.85rem;
+      color: #0f766e;
+      min-height: 18px;
+    }
+    .status.error { color: #dc2626; }
+    .note-item {
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      padding: 10px;
+      margin-top: 10px;
+      background: #f8fafc;
+    }
+    .note-item h4 { margin: 0 0 4px; }
+    .note-item p { margin: 0 0 8px; font-size: 0.9rem; }
+    .note-meta { font-size: 0.75rem; color: #64748b; }
+    #chatLog {
+      height: 220px;
+      overflow-y: auto;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      padding: 10px;
+      background: #0f172a;
+      color: #e2e8f0;
+      font-family: monospace;
+      font-size: 0.85rem;
+      margin-top: 10px;
+    }
+    .chat-line { margin-bottom: 6px; }
+    .chat-sys { color: #94a3b8; font-style: italic; }
+    .row { display: flex; gap: 8px; }
+    .row > * { flex: 1; }
+  </style>
+</head>
+<body>
+  <h1>Secure Connect &amp; Communication Platform</h1>
+  <div class="subtitle" id="authBanner">Not logged in</div>
+
+  <div class="grid">
+    <!-- Auth Card -->
+    <div class="card">
+      <h2>1. Authentication</h2>
+      <label>Username (for Signup)</label>
+      <input id="username" placeholder="victor" />
+      <label>Email</label>
+      <input id="email" type="email" placeholder="victor@example.com" />
+      <label>Password</label>
+      <input id="password" type="password" placeholder="123456" />
+      <label>Role (Signup)</label>
+      <select id="role">
+        <option value="user">user</option>
+        <option value="admin">admin</option>
+      </select>
+      <div class="row">
+        <button onclick="signup()">Sign Up</button>
+        <button onclick="login()">Log In</button>
+        <button class="secondary" onclick="logout()">Log Out</button>
+      </div>
+      <div class="status" id="authStatus"></div>
+    </div>
+
+    <!-- Notes Card -->
+    <div class="card">
+      <h2>2. Personal Notes (JWT Protected)</h2>
+      <label>Title</label>
+      <input id="noteTitle" placeholder="My First Note" />
+      <label>Content</label>
+      <textarea id="noteContent" rows="3" placeholder="This is my first note of web dev -III"></textarea>
+      <div class="row">
+        <button onclick="createNote()">Add Note</button>
+        <button class="secondary" onclick="loadNotes()">Refresh Notes</button>
+      </div>
+      <div class="status" id="noteStatus"></div>
+      <div id="notesList"></div>
+    </div>
+
+    <!-- Real-Time Chat Card -->
+    <div class="card" style="grid-column: 1 / -1;">
+      <h2>3. Real-Time Chat (Socket.IO)</h2>
+      <div class="row">
+        <div>
+          <label>Room</label>
+          <input id="chatRoom" value="general" />
+        </div>
+        <div>
+          <label>Display Name</label>
+          <input id="chatUser" placeholder="Aditi" />
+        </div>
+        <div style="flex: 0 0 auto; align-self: end;">
+          <button class="secondary" onclick="joinRoom()">Join Room</button>
+        </div>
+      </div>
+      <div id="chatLog"></div>
+      <div class="row" style="margin-top: 8px;">
+        <input id="chatMsg" placeholder="Type a message..." onkeydown="if(event.key==='Enter') sendChat()" />
+        <button style="flex: 0 0 auto; margin-top: 4px;" onclick="sendChat()">Send</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    let token = localStorage.getItem('token') || '';
+    let currentUser = null;
+    let socket = io({ auth: { token } });
+
+    function setStatus(id, msg, isError = false) {
+      const el = document.getElementById(id);
+      el.textContent = msg;
+      el.className = isError ? 'status error' : 'status';
+    }
+
+    function updateBanner() {
+      const banner = document.getElementById('authBanner');
+      if (currentUser) {
+        banner.textContent = `Logged in as: ${currentUser.username} (${currentUser.role})`;
+        document.getElementById('chatUser').value = currentUser.username;
+      } else {
+        banner.textContent = 'Not logged in';
+      }
+    }
+
+    function reconnectSocket() {
+      if (socket) socket.disconnect();
+      socket = io({ auth: { token } });
+      bindSocketEvents();
+    }
+
+    function bindSocketEvents() {
+      socket.on('connect', () => {
+        appendChat(`[system] Connected (${socket.id})`, true);
+      });
+      socket.on('systemMessage', (data) => {
+        appendChat(`[${data.room}] ${data.message}`, true);
+      });
+      socket.on('chatMessage', (data) => {
+        appendChat(`[${data.room}] ${data.username}: ${data.message}`);
+      });
+      socket.on('connect_error', (err) => {
+        appendChat(`[error] ${err.message}`, true);
+      });
+    }
+
+    function appendChat(text, isSystem = false) {
+      const log = document.getElementById('chatLog');
+      const div = document.createElement('div');
+      div.className = isSystem ? 'chat-line chat-sys' : 'chat-line';
+      div.textContent = text;
+      log.appendChild(div);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    async function signup() {
+      const username = document.getElementById('username').value;
+      const email = document.getElementById('email').value;
+      const password = document.getElementById('password').value;
+      const role = document.getElementById('role').value;
+
+      const res = await fetch('/api/auth/signup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, email, password, role })
+      });
+      const data = await res.json();
+      setStatus('authStatus', data.message || JSON.stringify(data), !res.ok);
+    }
+
+    async function login() {
+      const email = document.getElementById('email').value;
+      const username = document.getElementById('username').value;
+      const password = document.getElementById('password').value;
+
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, username, password })
+      });
+      const data = await res.json();
+
+      if (res.ok) {
+        token = data.token;
+        currentUser = data.user;
+        localStorage.setItem('token', token);
+        updateBanner();
+        reconnectSocket();
+        loadNotes();
+      }
+      setStatus('authStatus', data.message, !res.ok);
+    }
+
+    async function logout() {
+      await fetch('/api/auth/logout', { method: 'POST' });
+      token = '';
+      currentUser = null;
+      localStorage.removeItem('token');
+      updateBanner();
+      document.getElementById('notesList').innerHTML = '';
+      reconnectSocket();
+      setStatus('authStatus', 'Logged out');
+    }
+
+    async function loadNotes() {
+      const res = await fetch('/api/notes', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        setStatus('noteStatus', data.message, true);
+        return;
+      }
+
+      setStatus('noteStatus', `Loaded ${data.length} note(s)`);
+      const list = document.getElementById('notesList');
+      list.innerHTML = '';
+
+      data.forEach((note) => {
+        const div = document.createElement('div');
+        div.className = 'note-item';
+        div.innerHTML = `
+          <h4>${escapeHtml(note.title)}</h4>
+          <p>${escapeHtml(note.content)}</p>
+          <div class="note-meta">ID: ${note._id}</div>
+          <button class="danger" onclick="deleteNote('${note._id}')">Delete</button>
+        `;
+        list.appendChild(div);
+      });
+    }
+
+    async function createNote() {
+      const title = document.getElementById('noteTitle').value;
+      const content = document.getElementById('noteContent').value;
+
+      const res = await fetch('/api/notes', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({ title, content })
+      });
+      const data = await res.json();
+
+      if (res.ok) {
+        document.getElementById('noteTitle').value = '';
+        document.getElementById('noteContent').value = '';
+        setStatus('noteStatus', 'Note created');
+        loadNotes();
+      } else {
+        setStatus('noteStatus', data.message, true);
+      }
+    }
+
+    async function deleteNote(id) {
+      const res = await fetch(`/api/notes/${id}`, {
+        method: 'DELETE',
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+      const data = await res.json();
+      setStatus('noteStatus', data.message, !res.ok);
+      if (res.ok) loadNotes();
+    }
+
+    function joinRoom() {
+      const room = document.getElementById('chatRoom').value || 'general';
+      socket.emit('joinRoom', room);
+      appendChat(`[system] Joined room "${room}"`, true);
+    }
+
+    function sendChat() {
+      const room = document.getElementById('chatRoom').value || 'general';
+      const username = document.getElementById('chatUser').value || 'Guest';
+      const input = document.getElementById('chatMsg');
+      if (!input.value.trim()) return;
+
+      socket.emit('chatMessage', {
+        room,
+        username,
+        message: input.value
+      });
+      input.value = '';
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    bindSocketEvents();
+    (async function init() {
+      if (token) {
+        const res = await fetch('/api/auth/me', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (res.ok) {
+          const data = await res.json();
+          currentUser = data.user;
+          updateBanner();
+          loadNotes();
+        }
+      }
+    })();
+  </script>
+</body>
+</html>
